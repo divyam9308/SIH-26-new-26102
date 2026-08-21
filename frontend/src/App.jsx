@@ -14,7 +14,7 @@ export default function App() {
   const [backendOnline, setBackendOnline] = useState(false)
 
   useEffect(() => {
-    Promise.all([fetch('/api/projects'), fetch('/api/analytics/summary')])
+    Promise.all([fetch('/api/projects/'), fetch('/api/analytics/summary')])
       .then(async ([projectResponse, summaryResponse]) => {
         if (!projectResponse.ok || !summaryResponse.ok) throw new Error('API unavailable')
         setProjects(await projectResponse.json())
