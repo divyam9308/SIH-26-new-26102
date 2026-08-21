@@ -8,10 +8,13 @@ from pathlib import Path
 import pandas as pd
 
 REQUIRED_COLUMNS = {
-    "work_id",
-    "work_name",
-    "work_status",
-    "expenditure",
+    "MP NAME",
+    "WORK",
+    "STATE",
+    "CONSTITUENCY",
+    "RECOMMENDED DATE",
+    "ALLOCATION AMOUNT",
+    "STATUS",
 }
 
 
@@ -21,7 +24,7 @@ def load_work_dataset(path: str) -> pd.DataFrame:
         raise FileNotFoundError(f"Dataset not found: {file_path}")
 
     if file_path.suffix.lower() == ".csv":
-        df = pd.read_csv(file_path)
+        df = pd.read_csv(file_path, sep=None, engine="python")
     elif file_path.suffix.lower() in {".xlsx", ".xls"}:
         df = pd.read_excel(file_path)
     else:
@@ -36,7 +39,12 @@ def load_work_dataset(path: str) -> pd.DataFrame:
 
 def preprocess(df: pd.DataFrame) -> pd.DataFrame:
     result = df.copy()
-    result["work_name"] = result["work_name"].fillna("").astype(str)
-    result["expenditure"] = pd.to_numeric(result["expenditure"], errors="coerce").fillna(0)
-    result = result.drop_duplicates(subset=["work_id"])
+    result["WORK"] = result["WORK"].fillna("").astype(str).str.strip()
+    result["ALLOCATION AMOUNT"] = pd.to_numeric(result["ALLOCATION AMOUNT"], errors="coerce")
+    result["RECOMMENDED DATE"] = pd.to_datetime(result["RECOMMENDED DATE"], errors="coerce")
+    result = result[
+        result["WORK"].ne("")
+        & result["ALLOCATION AMOUNT"].gt(0)
+        & result["RECOMMENDED DATE"].notna()
+    ].drop_duplicates()
     return result

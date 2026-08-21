@@ -6,7 +6,7 @@ const navItems = [
   { id: 'investigations', label: 'Investigations', icon: 'investigation' },
 ]
 
-export default function AppShell({ activePage, children, dataState, onNavigate, onNotify, projects }) {
+export default function AppShell({ activePage, children, dataState, onNavigate, onNotify, projects, summary }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -36,7 +36,7 @@ export default function AppShell({ activePage, children, dataState, onNavigate, 
           {navItems.map((item) => (
             <button className={activePage === item.id ? 'active' : ''} key={item.id} onClick={() => onNavigate(item.id)} type="button">
               <Icon name={item.icon} /><span>{item.label}</span>
-              {item.id === 'investigations' ? <em>{projects.filter((project) => project.risk_level === 'HIGH').length}</em> : null}
+              {item.id === 'investigations' ? <em>{summary?.high_risk_projects?.toLocaleString('en-IN') ?? projects.filter((project) => project.risk_level === 'HIGH').length}</em> : null}
             </button>
           ))}
           <button type="button" onClick={() => onNotify('No unresolved system alerts. Model monitoring is healthy.')}>
@@ -91,10 +91,10 @@ export default function AppShell({ activePage, children, dataState, onNavigate, 
                 </div>
               ) : null}
             </div>
-            <button className="icon-button notification-button" type="button" onClick={() => onNotify('3 priority projects need review this week.')} aria-label="View notifications">
-              <Icon name="bell" size={19} /><span>3</span>
+            <button className="icon-button notification-button" type="button" onClick={() => onNotify(`${summary?.high_risk_projects?.toLocaleString('en-IN') ?? 0} public records are in the high-priority review band.`)} aria-label="View notifications">
+              <Icon name="bell" size={19} /><span>!</span>
             </button>
-            <div className={`data-state ${dataState}`}><i />{dataState === 'live' ? 'Registry live' : dataState === 'demo' ? 'Demo dataset' : 'Connecting'}</div>
+            <div className={`data-state ${dataState}`}><i />{dataState === 'live' ? `Real data · ${summary?.dataset?.snapshot_date?.slice(0, 4) ?? 'trained'}` : dataState === 'error' ? 'Data unavailable' : 'Connecting'}</div>
           </div>
         </header>
 

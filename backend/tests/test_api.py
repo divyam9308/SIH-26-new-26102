@@ -11,6 +11,7 @@ def test_health():
     response = client.get("/")
     assert response.status_code == 200
     assert response.json()["status"] == "running"
+    assert response.json()["data_mode"] == "trained_real_dataset"
 
 
 def test_summary_and_projects():
@@ -18,11 +19,14 @@ def test_summary_and_projects():
     summary = client.get("/analytics/summary")
     assert projects.status_code == 200
     assert summary.status_code == 200
-    assert summary.json()["total_projects"] == len(projects.json())
+    assert summary.json()["total_projects"] >= len(projects.json()) > 0
+    assert summary.json()["dataset"]["records"] == summary.json()["total_projects"]
+    assert summary.json()["dataset"]["license"] == "ODbL-1.0"
 
 
 def test_prediction_contains_every_signal():
-    response = client.get("/prediction/project/MPL-DEL-1042")
+    project_id = client.get("/projects?limit=1").json()[0]["id"]
+    response = client.get(f"/prediction/project/{project_id}")
     assert response.status_code == 200
     body = response.json()
     assert 0 <= body["risk_score"] <= 100
@@ -34,16 +38,29 @@ def test_prediction_contains_every_signal():
         "compliance",
     }
     assert body["recommendation"]
+    assert body["limitations"]
+    assert body["source"]["original_portal"] == "https://mplads.gov.in/"
 
 
 def test_portfolio_prediction_covers_all_projects_and_is_sorted():
-    projects = client.get("/projects").json()
+    projects = client.get("/projects?limit=500").json()
     response = client.get("/prediction/portfolio")
     assert response.status_code == 200
     predictions = response.json()
     assert len(predictions) == len(projects)
     scores = [item["risk_score"] for item in predictions]
     assert scores == sorted(scores, reverse=True)
+
+
+def test_real_data_search_and_provenance():
+    project = client.get("/projects?limit=1").json()[0]
+    response = client.get("/projects", params={"search": project["state"], "limit": 10})
+    provenance = client.get("/analytics/provenance")
+    assert response.status_code == 200
+    assert response.json()
+    assert provenance.status_code == 200
+    assert provenance.json()["dataset"]["sha256"]
+    assert provenance.json()["models"]["ensemble"]["fraud_label_available"] is False
 
 
 def test_missing_project_returns_404():

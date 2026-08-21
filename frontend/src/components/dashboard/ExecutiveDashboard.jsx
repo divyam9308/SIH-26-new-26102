@@ -6,16 +6,6 @@ import Icon from '../ui/Icon.jsx'
 import RiskCard from './RiskCard.jsx'
 import RiskMap from './RiskMap.jsx'
 
-const trendData = [
-  { week: '03 Jun', cost: 7, delay: 4, duplicate: 2 },
-  { week: '17 Jun', cost: 8, delay: 5, duplicate: 3 },
-  { week: '01 Jul', cost: 7, delay: 7, duplicate: 3 },
-  { week: '15 Jul', cost: 10, delay: 6, duplicate: 4 },
-  { week: '29 Jul', cost: 9, delay: 8, duplicate: 5 },
-  { week: '12 Aug', cost: 12, delay: 9, duplicate: 6 },
-  { week: '21 Aug', cost: 11, delay: 10, duplicate: 7 },
-]
-
 const riskColours = { HIGH: '#b93844', MEDIUM: '#d88b2b', LOW: '#168071' }
 
 function DashboardSkeleton() {
@@ -29,22 +19,30 @@ function DashboardSkeleton() {
   )
 }
 
-export default function ExecutiveDashboard({ dataState, projects, onOpenProject, onNotify }) {
+export default function ExecutiveDashboard({ dataState, projects, onOpenProject, onNotify, summary }) {
   const [riskFilter, setRiskFilter] = useState('ALL')
   const [query, setQuery] = useState('')
 
   const metrics = useMemo(() => ({
-    total: projects.length,
-    high: projects.filter((project) => project.risk_level === 'HIGH').length,
-    cost: projects.filter((project) => project.reported_cost_lakh > project.sanctioned_cost_lakh * 1.1).length,
-    delay: projects.filter((project) => project.delay_probability >= 0.6).length,
-    duplicate: projects.filter((project) => project.duplicate_similarity >= 0.7).length,
-  }), [projects])
+    total: summary?.total_projects ?? projects.length,
+    high: summary?.high_risk_projects ?? projects.filter((project) => project.risk_level === 'HIGH').length,
+    cost: summary?.cost_anomalies ?? projects.filter((project) => project.cost_risk_score >= 75).length,
+    delay: summary?.likely_delayed_projects ?? projects.filter((project) => project.delay_probability >= 0.65).length,
+    duplicate: summary?.duplicate_work_alerts ?? projects.filter((project) => project.duplicate_similarity >= 0.85).length,
+  }), [projects, summary])
 
-  const riskDistribution = useMemo(() => ['HIGH', 'MEDIUM', 'LOW'].map((level) => ({
-    level,
-    count: projects.filter((project) => project.risk_level === level).length,
-  })), [projects])
+  const riskDistribution = useMemo(() => summary?.risk_distribution ?? ['HIGH', 'MEDIUM', 'LOW'].map((level) => ({
+    level, count: projects.filter((project) => project.risk_level === level).length,
+  })), [projects, summary])
+
+  const mapProjects = useMemo(() => {
+    const states = new Set()
+    return projects.filter((project) => {
+      if (states.has(project.state)) return false
+      states.add(project.state)
+      return true
+    }).slice(0, 28)
+  }, [projects])
 
   const filteredProjects = useMemo(() => projects
     .filter((project) => riskFilter === 'ALL' || project.risk_level === riskFilter)
@@ -63,6 +61,19 @@ export default function ExecutiveDashboard({ dataState, projects, onOpenProject,
   }
 
   if (dataState === 'loading') return <DashboardSkeleton />
+  if (dataState === 'error') {
+    return (
+      <div className="page dashboard-page page-enter">
+        <section className="data-error-state" role="alert">
+          <Icon name="alert" size={28} />
+          <span className="section-kicker">Trained registry unavailable</span>
+          <h1>Real MPLADS data could not be loaded.</h1>
+          <p>Start the backend on port 8000, then refresh this page. Synthetic fallback records are intentionally disabled.</p>
+          <button className="button primary" type="button" onClick={() => window.location.reload()}>Retry connection</button>
+        </section>
+      </div>
+    )
+  }
 
   return (
     <div className="page dashboard-page page-enter">
@@ -80,19 +91,18 @@ export default function ExecutiveDashboard({ dataState, projects, onOpenProject,
         </div>
       </section>
 
-      {dataState === 'demo' ? (
-        <div className="context-banner" role="status">
-          <Icon name="alert" size={18} />
-          <div><strong>Demonstration dataset in use</strong><span>The live registry is not connected. All projects and risk signals shown are synthetic.</span></div>
-        </div>
-      ) : null}
+      <div className="context-banner provenance-banner" role="status">
+        <Icon name="check" size={18} />
+        <div><strong>Trained on {metrics.total.toLocaleString('en-IN')} real MPLADS work records</strong><span>Official-portal mirror · snapshot {summary?.dataset?.snapshot_date ?? '2024-03-04'} · ODbL-1.0 · fraud labels are not available</span></div>
+        <button type="button" onClick={() => window.open(summary?.dataset?.source_repository, '_blank', 'noopener,noreferrer')}>View provenance <Icon name="external" size={13} /></button>
+      </div>
 
       <section className="kpi-grid" aria-label="Portfolio indicators">
-        <RiskCard icon="briefcase" label="Projects analysed" value={metrics.total} detail="Across the current portfolio" tone="navy" />
-        <RiskCard icon="alert" label="High-risk projects" value={metrics.high} detail="Composite score 70 or above" tone="red" />
-        <RiskCard icon="rupee" label="Cost anomalies" value={metrics.cost} detail="Reported variance above 10%" tone="saffron" />
-        <RiskCard icon="clock" label="Delay predictions" value={metrics.delay} detail="Probability at or above 60%" tone="violet" />
-        <RiskCard icon="copy" label="Duplicate work alerts" value={metrics.duplicate} detail="Similarity at or above 70%" tone="teal" />
+        <RiskCard icon="briefcase" label="Projects analysed" value={metrics.total.toLocaleString('en-IN')} detail="Valid work-level public records" tone="navy" />
+        <RiskCard icon="alert" label="High-risk projects" value={metrics.high.toLocaleString('en-IN')} detail="Composite score 75 or above" tone="red" />
+        <RiskCard icon="rupee" label="Allocation outliers" value={metrics.cost.toLocaleString('en-IN')} detail="Top quartile of peer residuals" tone="saffron" />
+        <RiskCard icon="clock" label="Delivery-risk signals" value={metrics.delay.toLocaleString('en-IN')} detail="Proxy probability at or above 65%" tone="violet" />
+        <RiskCard icon="copy" label="Duplicate work alerts" value={metrics.duplicate.toLocaleString('en-IN')} detail="Local similarity at or above 85%" tone="teal" />
       </section>
 
       <section className="dashboard-feature-grid">
@@ -101,7 +111,7 @@ export default function ExecutiveDashboard({ dataState, projects, onOpenProject,
             <div><span className="panel-kicker">Geospatial triage</span><h2>Active risk field</h2></div>
             <div className="map-legend"><span><i className="high" />High</span><span><i className="medium" />Medium</span><span><i className="low" />Low</span></div>
           </div>
-          <RiskMap projects={projects} onOpenProject={onOpenProject} />
+          <RiskMap projects={mapProjects} onOpenProject={onOpenProject} />
           <div className="map-summary">
             <Icon name="map" size={18} />
             <p><strong>{metrics.high} projects need priority review.</strong> Markers show project locations, not affected geographic areas.</p>
@@ -111,12 +121,12 @@ export default function ExecutiveDashboard({ dataState, projects, onOpenProject,
 
         <article className="panel signal-panel">
           <div className="panel-heading">
-            <div><span className="panel-kicker">Demo signal history</span><h2>Signals detected over time</h2></div>
+            <div><span className="panel-kicker">Real recommendation cohorts</span><h2>Signals by recommendation month</h2></div>
             <button className="text-button" type="button" onClick={() => onNotify('Model methodology last reviewed on 21 Aug 2026.')}>Methodology <Icon name="external" size={14} /></button>
           </div>
           <div className="trend-chart" aria-label="Cost, delay and duplicate signals over seven reporting periods">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={trendData} margin={{ top: 18, right: 6, bottom: 0, left: -22 }}>
+              <AreaChart data={summary?.signal_trend ?? []} margin={{ top: 18, right: 6, bottom: 0, left: -5 }}>
                 <defs>
                   <linearGradient id="costFill" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#b93844" stopOpacity=".2" /><stop offset="100%" stopColor="#b93844" stopOpacity="0" /></linearGradient>
                 </defs>
@@ -158,13 +168,13 @@ export default function ExecutiveDashboard({ dataState, projects, onOpenProject,
         </div>
         <div className="table-scroll">
           <table className="project-table">
-            <thead><tr><th scope="col">Project</th><th scope="col">Location</th><th scope="col">Physical progress</th><th scope="col">Primary signal</th><th scope="col">AI risk</th><th aria-label="Open" /></tr></thead>
+            <thead><tr><th scope="col">Project</th><th scope="col">Location</th><th scope="col">Public workflow status</th><th scope="col">Primary signal</th><th scope="col">AI risk</th><th aria-label="Open" /></tr></thead>
             <tbody>
               {filteredProjects.map((project) => (
                 <tr key={project.id} onClick={() => onOpenProject(project.id)}>
                   <td><div className="project-cell"><span className={`sector-icon ${project.risk_level.toLowerCase()}`}><Icon name={project.sector === 'Education' ? 'file' : 'briefcase'} size={17} /></span><div><strong>{project.name}</strong><small>{project.id} · {project.sector}</small></div></div></td>
                   <td><strong className="cell-primary">{project.district}</strong><small>{project.state}</small></td>
-                  <td><div className="progress-cell"><span><strong>{project.progress_pct}%</strong><small>Target {project.target_date}</small></span><div className="progress-track"><i style={{ width: `${project.progress_pct}%` }} /></div></div></td>
+                  <td><div className="progress-cell"><span><strong>{project.status}</strong><small>{project.approval_status}</small></span><div className="progress-track"><i style={{ width: `${project.progress_pct}%` }} /></div></div></td>
                   <td><span className="signal-copy">{project.anomalies[0] ?? 'No material signal'}</span></td>
                   <td><span className={`risk-badge ${project.risk_level.toLowerCase()}`}><i />{project.risk_score} · {project.risk_level}</span></td>
                   <td><button className="row-open" type="button" aria-label={`Open ${project.name}`}><Icon name="chevron" size={17} /></button></td>
@@ -174,7 +184,7 @@ export default function ExecutiveDashboard({ dataState, projects, onOpenProject,
           </table>
           {!filteredProjects.length ? <div className="empty-state"><Icon name="search" /><strong>No projects found</strong><p>Change the search or risk filter to see more projects.</p></div> : null}
         </div>
-        <div className="table-footer"><span>Showing {filteredProjects.length} of {projects.length} projects</span><span>Risk scores refreshed 21 Aug 2026 · 18:30 IST</span></div>
+        <div className="table-footer"><span>Showing {filteredProjects.length} highest-risk records from {metrics.total.toLocaleString('en-IN')} analysed</span><span>Dataset snapshot {summary?.dataset?.snapshot_date ?? '2024-03-04'} · trained {summary?.models ? 'successfully' : 'status unavailable'}</span></div>
       </section>
     </div>
   )

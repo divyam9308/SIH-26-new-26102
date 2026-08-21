@@ -7,3 +7,7 @@ node_modules/
 dist/
 .env
 .DS_Store
+backend/data/raw/*.csv
+backend/data/models/*.joblib
+backend/data/models/training_metadata.json
+backend/data/processed/*.json
