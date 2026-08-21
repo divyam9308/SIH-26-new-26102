@@ -5,7 +5,7 @@ from app.services.demo_data import PROJECTS
 router = APIRouter(tags=["projects"])
 
 
-@router.get("")
+@router.get("/")
 def list_projects():
     return PROJECTS
 
